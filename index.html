@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Sky Surge — Tap to Weave!</title>
+  <meta name="description" content="Sky Surge: a fast, minimalist dodge‑and‑collect game. Tap/Click to rise, avoid hazards, grab stars. Play free!" />
+  <meta name="theme-color" content="#0e0f1a" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🛸</text></svg>">
+  <!-- Open Graph / Twitter for easy marketing -->
+  <meta property="og:title" content="Sky Surge — Tap to Weave!" />
+  <meta property="og:description" content="Fast, minimalist tap game. Beat the high score!" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://dummyimage.com/1200x630/0e0f1a/ffffff&text=Sky+Surge" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <style>
+    /* Reset + layout */
+    *{box-sizing:border-box} html,body{height:100%;margin:0;background:#0e0f1a;color:#fff;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Helvetica,Arial,sans-serif}
+    #wrap{display:flex;flex-direction:column;min-height:100%}
+    header{display:flex;justify-content:space-between;align-items:center;padding:.6rem 1rem;gap:.5rem;background:#0b0c16;border-bottom:1px solid #1e2030;position:sticky;top:0;z-index:10}
+    header h1{font-size:1rem;margin:0;letter-spacing:.5px;opacity:.9}
+    header .controls{display:flex;gap:.5rem;align-items:center}
+    header button, .overlay button{border:1px solid #2b2e4a;background:#131529;color:#fff;padding:.45rem .7rem;border-radius:.6rem;font-weight:600;cursor:pointer}
+    header button:hover, .overlay button:hover{filter:brightness(1.1)}
+    header .pill{padding:.3rem .6rem;border-radius:999px;background:#131529;border:1px solid #2b2e4a;font-variant-numeric:tabular-nums}
+    main{flex:1;display:grid;place-items:center;padding:0}
+    canvas{width:100vw;height:calc(100vh - 56px);display:block;touch-action:none}
+    footer{padding:.75rem 1rem;color:#98a0c0;background:#0b0c16;border-top:1px solid #1e2030;font-size:.85rem}
+    footer a{color:#c4cbff;text-decoration:none}
+    /* Overlays */
+    .overlay{position:fixed;inset:56px 0 0 0;display:grid;place-items:center;background:linear-gradient(180deg, rgba(14,15,26,.92), rgba(14,15,26,.92));backdrop-filter:saturate(120%) blur(6px);z-index:9}
+    .card{max-width:520px;margin:0 1rem;padding:1rem 1.1rem;background:#101226;border:1px solid #262a45;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .card h2{margin:.2rem 0 .2rem 0}
+    .row{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.75rem}
+    .key{border:1px solid #2b2e4a;background:#131529;padding:.3rem .6rem;border-radius:8px}
+    .muted{color:#a5accf}
+    .bad{color:#ff8b8b}
+    .good{color:#a8f0c9}
+    .hidden{display:none}
+  </style>
+
+  <!-- ======= Business Hooks (uncomment and fill IDs) ======= -->
+  <!-- Google Analytics / Gtag
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXX"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments)}
+    gtag('js', new Date());
+    gtag('config', 'G-XXXXXXX');
+  </script> -->
+
+  <!-- Google AdSense (Auto Ads). Requires approval + https domain.
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-XXXXXXXXXXXX" crossorigin="anonymous"></script>
+  -->
+
+  <!-- Email signup modal (example with ConvertKit/Beehiiv) — embed their form snippet here -->
+</head>
+<body>
+<div id="wrap">
+  <header>
+    <h1>🛸 Sky Surge</h1>
+    <div class="controls">
+      <span class="pill">Score: <span id="score">0</span></span>
+      <span class="pill">Best: <span id="best">0</span></span>
+      <button id="btn-sound" aria-pressed="false" title="Toggle sound (M)">🔊</button>
+      <button id="btn-pause" title="Pause (P)">⏸️</button>
+    </div>
+  </header>
+
+  <main>
+    <canvas id="game" aria-label="Sky Surge Game" role="img"></canvas>
+  </main>
+
+  <div id="overlay-start" class="overlay">
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="title">
+      <h2 id="title">Sky Surge</h2>
+      <p class="muted">Tap / click / press <span class="key">Space</span> to rise. Avoid hazards, collect ⭐ stars. Speeds up over time.</p>
+      <div class="row">
+        <div class="key">Click/Tap</div><div class="key">Space</div> rise • <div class="key">P</div> pause • <div class="key">M</div> sound
+      </div>
+      <div class="row" style="margin-top:1rem">
+        <button id="btn-start">Start</button>
+        <button id="btn-share">Share</button>
+      </div>
+      <p id="start-best" class="muted" style="margin-top:.6rem"></p>
+    </div>
+  </div>
+
+  <div id="overlay-gameover" class="overlay hidden">
+    <div class="card" role="dialog" aria-modal="true">
+      <h2>Game Over</h2>
+      <p>Score: <b id="final-score">0</b> • Best: <b id="final-best">0</b></p>
+      <p id="new-best" class="good hidden">🎉 New best! Nicely done.</p>
+      <p id="tip" class="muted"></p>
+      <div class="row">
+        <button id="btn-retry">Play again</button>
+        <button id="btn-share-2">Share</button>
+      </div>
+      <!-- Example interstitial ad slot (uncomment when using a network)
+      <ins class="adsbygoogle"
+           style="display:block;text-align:center"
+           data-ad-client="ca-pub-XXXXXXXXXXXX"
+           data-ad-slot="YYYYYYYYYY"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle=window.adsbygoogle||[]).push({});</script>
+      -->
+    </div>
+  </div>
+
+  <footer>
+    © <span id="year"></span> Sky Surge. All rights reserved. 
+    <span style="opacity:.7">•</span>
+    <a href="#" onclick="alert('Add your privacy policy URL.');return false;">Privacy</a>
+    <span style="opacity:.7">•</span>
+    <a href="#" onclick="alert('Add your terms of service URL.');return false;">Terms</a>
+  </footer>
+</div>
+
+<script>
+/* ============================================================
+   Sky Surge — minimal, polished, business‑ready canvas game
+   MIT License — You can sell/market/host it. Just keep this header.
+   ============================================================ */
+
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+
+  const $ = sel => document.querySelector(sel);
+  const $id = id => document.getElementById(id);
+  const ui = {
+    score: $id('score'),
+    best: $id('best'),
+    finalScore: $id('final-score'),
+    finalBest: $id('final-best'),
+    newBest: $id('new-best'),
+    tip: $id('tip'),
+    overlayStart: $id('overlay-start'),
+    overlayGameOver: $id('overlay-gameover'),
+    startBest: $id('start-best'),
+    btnStart: $id('btn-start'),
+    btnShare: $id('btn-share'),
+    btnShare2: $id('btn-share-2'),
+    btnRetry: $id('btn-retry'),
+    btnPause: $id('btn-pause'),
+    btnSound: $id('btn-sound'),
+  };
+
+  // Responsive canvas with crisp rendering
+  const DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  function resize() {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    canvas.width = Math.round(w * DPR);
+    canvas.height = Math.round(h * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  addEventListener('resize', resize, { passive: true });
+  resize();
+
+  // Game state
+  let running = false;
+  let paused = false;
+  let time = 0;
+  let score = 0;
+  let best = Number(localStorage.getItem('skysurge_best') || 0);
+  ui.best.textContent = best;
+
+  const R = {
+    gravity: 1300,      // px/s^2
+    flap: 420,          // impulse velocity
+    maxVy: 900,
+    speed: 220,         // world speed (increases)
+    speedGain: 0.08,    // per second
+    pipeGap: 190,       // starting gap
+    minGap: 130,
+    pipeEvery: 1.2,     // seconds
+    starEvery: 0.9,     // seconds
+    padding: 24,
+  };
+
+  // Player
+  const player = {
+    x: 110, y: 0, vy: 0, r: 16,
+    alive: true,
+  };
+
+  // Content
+  const pipes = []; // each: {x, top, bottom, w}
+  const stars = []; // each: {x, y, r, taken}
+  const sparks = []; // particles on collect/death
+
+  // Audio (simple WebAudio beeps; no external files)
+  const audio = {
+    enabled: true,
+    ctx: null,
+    now() { return this.ctx ? this.ctx.currentTime : 0 },
+    init() {
+      if (this.ctx) return;
+      try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch { this.enabled = false; }
+    },
+    beep(type='sine', freq=660, dur=0.08, gain=0.04) {
+      if (!this.enabled) return;
+      this.init();
+      const t0 = this.now();
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      g.gain.setValueAtTime(gain, t0);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g).connect(this.ctx.destination);
+      osc.start(t0); osc.stop(t0 + dur);
+    }
+  };
+
+  // Input
+  function flap() {
+    if (!running) { startGame(); return; }
+    if (paused) return;
+    player.vy = -R.flap;
+    audio.beep('triangle', 880, .06, .05);
+  }
+  addEventListener('pointerdown', e => { e.isPrimary && flap(); }, { passive: true });
+  addEventListener('keydown', e => {
+    if (e.code === 'Space') { e.preventDefault(); flap(); }
+    if (e.key.toLowerCase() === 'p') togglePause();
+    if (e.key.toLowerCase() === 'm') toggleSound();
+  });
+
+  // UI buttons
+  ui.btnStart.onclick = () => startGame();
+  ui.btnRetry.onclick = () => startGame();
+  ui.btnPause.onclick = () => togglePause();
+  ui.btnSound.onclick = () => toggleSound();
+  ui.btnShare.onclick = () => share();
+  ui.btnShare2.onclick = () => share();
+  $id('year').textContent = new Date().getFullYear();
+  ui.startBest.textContent = best ? `Your best: ${best}` : `Get 50+ to brag.`;
+
+  function togglePause() {
+    if (!running) return;
+    paused = !paused;
+    ui.btnPause.textContent = paused ? '▶️' : '⏸️';
+  }
+  function toggleSound() {
+    audio.enabled = !audio.enabled;
+    ui.btnSound.textContent = audio.enabled ? '🔊' : '🔈';
+    ui.btnSound.setAttribute('aria-pressed', String(!audio.enabled));
+  }
+
+  // RNG helpers
+  const rand = (a,b) => Math.random()*(b-a)+a;
+
+  // Entities
+  function addPipe() {
+    const H = canvas.clientHeight;
+    const gap = Math.max(R.minGap, R.pipeGap - time * 10);
+    const margin = 60;
+    const mid = rand(margin, H - margin);
+    const top = mid - gap/2;
+    const bottom = mid + gap/2;
+    pipes.push({ x: canvas.clientWidth + 40, top, bottom, w: 70, passed:false });
+  }
+  function addStar() {
+    const H = canvas.clientHeight;
+    stars.push({ x: canvas.clientWidth + 30, y: rand(60, H-60), r: 7, taken:false });
+  }
+  function addSparks(x,y,color='#f6ff8b',n=10) {
+    for (let i=0;i<n;i++) {
+      sparks.push({ x, y, vx:rand(-120,120), vy:rand(-200,40), life:rand(.2,.6), t:0, color });
+    }
+  }
+
+  // Game control
+  let tLast = performance.now();
+  let tPipe = 0, tStar = 0;
+
+  function reset() {
+    running = true; paused = false; time = 0; score = 0;
+    ui.score.textContent = '0';
+    ui.btnPause.textContent = '⏸️';
+    player.y = canvas.clientHeight/2; player.vy = 0; player.alive = true;
+    pipes.length = 0; stars.length = 0; sparks.length = 0;
+    R.speed = 220; // reset speed
+    tPipe = 0; tStar = 0;
+  }
+
+  function startGame() {
+    ui.overlayStart.classList.add('hidden');
+    ui.overlayGameOver.classList.add('hidden');
+    reset();
+  }
+
+  function gameOver() {
+    running = false;
+    ui.finalScore.textContent = score;
+    const wasBest = score > best;
+    if (wasBest) { best = score; localStorage.setItem('skysurge_best', best); audio.beep('sawtooth', 520, .25, .06); }
+    ui.finalBest.textContent = best;
+    ui.newBest.classList.toggle('hidden', !wasBest);
+    const tips = [
+      "Tip: Short taps stabilize your rise.",
+      "Tip: Aim slightly below the gap center.",
+      "Tip: Collect stars to boost score fast.",
+      "Tip: Stay ahead of the camera edges."
+    ];
+    ui.tip.textContent = tips[Math.floor(Math.random()*tips.length)];
+    ui.overlayGameOver.classList.remove('hidden');
+
+    // Example: trigger interstitial every few rounds (pseudo)
+    // if ((Number(localStorage.getItem('plays')||0)+1) % 3 === 0) { showInterstitial(); }
+    const plays = Number(localStorage.getItem('plays')||0)+1;
+    localStorage.setItem('plays', String(plays));
+  }
+
+  // Collision helpers
+  function circleRectIntersect(cx, cy, r, rx, ry, rw, rh) {
+    const nx = Math.max(rx, Math.min(cx, rx+rw));
+    const ny = Math.max(ry, Math.min(cy, ry+rh));
+    const dx = cx - nx, dy = cy - ny;
+    return dx*dx + dy*dy < r*r;
+  }
+
+  // Drawing
+  function drawBackground(dt) {
+    // Parallax starfield
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    ctx.fillStyle = '#0e0f1a';
+    ctx.fillRect(0,0,W,H);
+
+    const bands = [
+      { speed: .2, size: 2, count: 40, color: '#1a1d33' },
+      { speed: .5, size: 2, count: 40, color: '#15182b' },
+    ];
+    bands.forEach((b,i) => {
+      ctx.fillStyle = b.color;
+      for (let j=0;j<b.count;j++) {
+        const y = (j/b.count)*H + (i*17 % 7);
+        const x = ((time*b.speed*R.speed*0.3 + j*97) % (W+50)) - 50;
+        ctx.fillRect(W - x, y, b.size, b.size);
+      }
+    });
+    // Horizon glow
+    const grad = ctx.createLinearGradient(0,0,0,H);
+    grad.addColorStop(0,'rgba(108,123,255,.10)');
+    grad.addColorStop(1,'rgba(108,123,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0,0,W,H);
+  }
+
+  function drawPlayer() {
+    // UFO body
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.vy * 0.0006);
+    ctx.beginPath();
+    ctx.arc(0,0, player.r, 0, Math.PI*2);
+    ctx.fillStyle = '#a8f0c9'; ctx.fill();
+    // dome
+    ctx.beginPath();
+    ctx.ellipse(0, -4, player.r*0.9, player.r*0.6, 0, 0, Math.PI*2);
+    ctx.fillStyle = '#e6fff6'; ctx.fill();
+    // trail
+    const trailLen = Math.min(16, Math.max(4, Math.floor((player.vy+R.maxVy)/(R.maxVy)*16)));
+    for (let i=0;i<trailLen;i++) {
+      ctx.globalAlpha = 0.08 * (1 - i/trailLen);
+      ctx.beginPath();
+      ctx.arc(-i*6, 2+Math.sin((time*16+i)*.2)*2, player.r*.6*(1-i/trailLen), 0, Math.PI*2);
+      ctx.fillStyle = '#8bd0ff'; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawPipes(dt) {
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    ctx.fillStyle = '#3a3f6b';
+    const speed = R.speed*dt;
+    for (let i=pipes.length-1;i>=0;i--) {
+      const p = pipes[i];
+      p.x -= speed;
+      // Draw
+      const glow = ctx.createLinearGradient(p.x,0,p.x+10,0);
+      glow.addColorStop(0,'#2b2f56'); glow.addColorStop(1,'#4d5391');
+      ctx.fillStyle = glow;
+      // top
+      ctx.fillRect(p.x, 0, p.w, p.top);
+      // bottom
+      ctx.fillRect(p.x, p.bottom, p.w, H - p.bottom);
+      // scoring
+      if (!p.passed && p.x + p.w < player.x - player.r) {
+        p.passed = true;
+        score += 1; ui.score.textContent = score;
+        audio.beep('square', 640, .06, .03);
+      }
+      if (p.x < -p.w-4) pipes.splice(i,1);
+    }
+  }
+
+  function drawStars(dt) {
+    ctx.fillStyle = '#f6ff8b';
+    const speed = R.speed*dt * 1.05;
+    for (let i=stars.length-1;i>=0;i--) {
+      const s = stars[i];
+      s.x -= speed;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+      if (!s.taken && Math.hypot(s.x - player.x, s.y - player.y) < player.r + s.r + 2) {
+        s.taken = true; score += 4; ui.score.textContent = score;
+        addSparks(s.x, s.y, '#f6ff8b', 12);
+        audio.beep('sine', 980, .08, .05);
+      }
+      if (s.taken || s.x < -20) stars.splice(i,1);
+    }
+  }
+
+  function drawSparks(dt) {
+    for (let i=sparks.length-1;i>=0;i--) {
+      const s = sparks[i];
+      s.t += dt;
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 600*dt;
+      const a = Math.max(0, 1 - s.t / s.life);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = s.color;
+      ctx.fillRect(s.x, s.y, 2, 2);
+      ctx.globalAlpha = 1;
+      if (s.t > s.life) sparks.splice(i,1);
+    }
+  }
+
+  function checkCollisions() {
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    if (player.y - player.r < 0 || player.y + player.r > H) return true;
+    for (const p of pipes) {
+      if (circleRectIntersect(player.x, player.y, player.r, p.x, 0, p.w, p.top) ||
+          circleRectIntersect(player.x, player.y, player.r, p.x, p.bottom, p.w, H-p.bottom)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function step(now) {
+    const dt = Math.min(0.032, (now - tLast) / 1000);
+    tLast = now;
+    if (running && !paused) {
+      time += dt;
+      R.speed += R.speedGain; // accelerate
+      // player physics
+      player.vy = Math.min(R.maxVy, player.vy + R.gravity * dt);
+      player.y += player.vy * dt;
+
+      // spawn stuff
+      tPipe += dt; tStar += dt;
+      if (tPipe >= R.pipeEvery) { tPipe = 0; addPipe(); }
+      if (tStar >= R.starEvery) { tStar = 0; addStar(); }
+
+      if (checkCollisions()) {
+        player.alive = false;
+        addSparks(player.x, player.y, '#ff8b8b', 36);
+        audio.beep('sawtooth', 220, .2, .07);
+        gameOver();
+      }
+    }
+
+    // draw
+    drawBackground(dt);
+    drawPipes(dt);
+    drawStars(dt);
+    drawSparks(dt);
+    drawPlayer();
+
+    requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+
+  // Share
+  async function share() {
+    const text = `I scored ${score||best} in Sky Surge! Can you beat me?`;
+    const url = location.href.split('#')[0];
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Sky Surge', text, url }); } catch {}
+    } else {
+      navigator.clipboard?.writeText(`${text} — ${url}`);
+      alert('Link copied! Share it with friends.');
+    }
+  }
+
+  // Accessibility: reduce motion
+  const mq = matchMedia('(prefers-reduced-motion: reduce)');
+  if (mq.matches) { R.speedGain = 0.04; R.gravity = 1000; }
+
+  // Start overlay visible; update best
+  ui.startBest.textContent = best ? `Your best: ${best}` : `Grab stars for +4 points.`;
+})();
+</script>
+
+<!-- ======= Optional: simple privacy-friendly pageview (no external calls) ======= -->
+<script>
+  // You can send a lightweight beacon to your own endpoint here if desired.
+  // navigator.sendBeacon('/analytics', JSON.stringify({event:'pageview'}))
+</script>
+
+</body>
+</html>
